@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Vonu Glass Launcher</string>
+    <string name="override_label">Vonu Glass Launcher Home button</string>
+    <string name="override_desc">Opens Vonu Glass Launcher when you press Home on the remote. Turn it off in Vonu Glass Launcher settings with Restore stock launcher.</string>
+    <string name="media_label">Vonu Glass Launcher: what\'s playing</string>
+</resources>

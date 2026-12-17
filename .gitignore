@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+hs_err_pid*.log
+tv-avatar.png
+*.tgz

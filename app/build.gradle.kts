@@ -1,0 +1,184 @@
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "com.glass.launcher"
+    compileSdk {
+        version = release(37)
+    }
+
+    defaultConfig {
+        applicationId = "com.glass.launcher"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+    buildFeatures {
+        compose = true
+    }
+}
+
+dependencies {
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.core.ktx)
+}
+
+/* ---------- TV helpers: run from the Gradle tool window (group "glass") ---------- */
+
+val sdkDir: String = run {
+    val props = Properties()
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { props.load(it) }
+    props.getProperty("sdk.dir") ?: System.getenv("ANDROID_HOME") ?: ""
+}
+val adbPath: String = File(sdkDir, "platform-tools/adb" +
+    if (System.getProperty("os.name").startsWith("Windows")) ".exe" else "").absolutePath
+
+fun adb(vararg args: String): String {
+    val p = ProcessBuilder(listOf(adbPath) + args).redirectErrorStream(true).start()
+    val out = p.inputStream.bufferedReader().readText()
+    p.waitFor()
+    println("adb ${args.joinToString(" ")}\n$out")
+    return out.trim()
+}
+
+tasks.register("setupTv") {
+    group = "glass"
+    description = "Installs Glass Launcher on the connected TV, allows recent-app and watch-progress access, turns on the Home button helper and opens it."
+    dependsOn("installDebug")
+    doLast {
+        val pkg = "com.glass.launcher"
+        val svc = "$pkg/$pkg.service.HomeOverrideService"
+        adb("shell", "appops", "set", pkg, "GET_USAGE_STATS", "allow")
+        adb("shell", "pm", "grant", pkg, "com.android.providers.tv.permission.READ_EPG_DATA")
+        val cur = adb("shell", "settings", "get", "secure", "enabled_accessibility_services").lines().last().trim()
+        if (!cur.contains(svc)) {
+            val next = if (cur.isEmpty() || cur == "null") svc else "$cur:$svc"
+            adb("shell", "settings", "put", "secure", "enabled_accessibility_services", next)
+        }
+        adb("shell", "settings", "put", "secure", "accessibility_enabled", "1")
+        adb("shell", "am", "start", "-n", "$pkg/.MainActivity")
+    }
+}
+
+tasks.register("tvScreenshot") {
+    group = "glass"
+    description = "Saves what the TV is showing to build/tv-screenshot.png."
+    doLast {
+        val out = layout.buildDirectory.file("tv-screenshot.png").get().asFile
+        out.parentFile.mkdirs()
+        val p = ProcessBuilder(adbPath, "exec-out", "screencap", "-p").redirectOutput(out).start()
+        p.waitFor()
+        println("Saved ${out.absolutePath} (${out.length()} bytes)")
+    }
+}
+
+tasks.register("tvDevices") {
+    group = "glass"
+    description = "Lists the TVs adb can see."
+    doLast { adb("devices", "-l") }
+}
+
+/* After each debug build: grant access on the TV, turn on the Home button helper, and save
+   a few screenshots of the TV to build/tv-shot-N.png. Errors are logged, never fatal. */
+val tvAfterBuild = tasks.register("tvAfterBuild") {
+    group = "glass"
+    description = "Installs the debug build on the TV without force-stopping it, then sets up Home, access and profile."
+    doLast {
+        val log = layout.buildDirectory.file("tv-setup.log").get().asFile
+        val shots = layout.buildDirectory.get().asFile
+        val apk = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile
+        val sb = StringBuilder()
+        fun run(vararg args: String): String = try {
+            val p = ProcessBuilder(listOf(adbPath) + args).redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText()
+            p.waitFor()
+            sb.append("adb ${args.joinToString(" ")}\n$out\n")
+            out.trim()
+        } catch (e: Exception) { sb.append("adb ${args.joinToString(" ")} failed: $e\n"); "" }
+        fun shot(name: String) = try {
+            ProcessBuilder(adbPath, "exec-out", "screencap", "-p").redirectOutput(File(shots, name)).start().waitFor()
+        } catch (_: Exception) { 0 }
+        fun key(code: String) = run("shell", "input", "keyevent", code)
+        val pkg = "com.glass.launcher"
+        val svc = "$pkg/$pkg.service.HomeOverrideService"
+
+        if (!run("devices").contains("\tdevice")) {
+            sb.append("No TV connected: skipped install and setup.\n")
+            log.parentFile.mkdirs(); log.writeText(sb.toString()); return@doLast
+        }
+        // A plain update keeps the app's services running (Android Studio's Run force-stops it).
+        if (apk.exists()) run("install", "-r", "-d", apk.absolutePath)
+
+        // Access: recent apps, media sessions, system media report, and self-repair of its own settings.
+        run("shell", "appops", "set", pkg, "GET_USAGE_STATS", "allow")
+        run("shell", "pm", "grant", pkg, "android.permission.DUMP")
+        run("shell", "pm", "grant", pkg, "android.permission.WRITE_SECURE_SETTINGS")
+        run("shell", "cmd notification allow_listener $pkg/$pkg.service.MediaWatcher")
+
+        // Home button service: keep any other enabled services that are still installed, add ours.
+        val installed = run("shell", "pm list packages").lines().map { it.removePrefix("package:").trim() }.toSet()
+        val cur = run("shell", "settings get secure enabled_accessibility_services").lines().lastOrNull()?.trim() ?: ""
+        val tcl = "com.tcl.tv/com.tcl.tv.service.TvAccessibilityService"   // factory TCL service: always keep
+        val kept = (cur.split(':').map { it.trim() } + tcl)
+            .filter { it.isNotEmpty() && it != "null" && it != svc && !it.startsWith("com.gathin.") }
+            .distinct()
+        // Apps installed outside the Play Store need "restricted settings" allowed before their service may run.
+        run("shell", "appops", "set", pkg, "ACCESS_RESTRICTED_SETTINGS", "allow")
+        run("shell", "settings", "put", "secure", "enabled_accessibility_services", (kept + svc).joinToString(":"))
+        run("shell", "settings", "put", "secure", "accessibility_enabled", "0")
+        Thread.sleep(1_500)
+        run("shell", "settings", "put", "secure", "accessibility_enabled", "1")
+        run("shell", "cmd role add-role-holder android.app.role.HOME $pkg")
+        // Google TV's home app stays switched off until "Restore stock launcher" in Vonu (then Enable in Settings).
+        run("shell", "pm disable-user --user 0 com.google.android.apps.tv.launcherx")
+        run("shell", "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
+
+        // Signed-in Google account and its picture, for the profile button.
+        val acct = Regex("Account \\{name=([^,]+), type=com\\.google\\}").find(
+            run("shell", "dumpsys account | grep -m1 'type=com.google'"))?.groupValues?.get(1)
+        if (acct != null) run("shell", "run-as $pkg sh -c 'mkdir -p files && echo $acct > files/account.txt'")
+        val avatar = rootProject.file("tv-avatar.png")
+        if (avatar.exists()) {
+            run("push", avatar.absolutePath, "/data/local/tmp/vonu-avatar.png")
+            run("shell", "run-as $pkg sh -c 'mkdir -p files && cp /data/local/tmp/vonu-avatar.png files/avatar.png'")
+        }
+
+        // Open the launcher, then test Home from another screen.
+        run("shell", "am", "start", "-n", "$pkg/.MainActivity")
+        Thread.sleep(6_000)
+        Thread.sleep(6_000)
+        run("shell", "dumpsys accessibility | grep -E 'Bound services|Enabled services|Binding services|Crashed services' | head -6")
+        run("shell", "logcat -d -t 400 | grep -iE 'AccessibilityManager|accessibility.*glass|ecm|restricted' | tail -15")
+        run("shell", "am", "start", "-a", "android.settings.SETTINGS")
+        Thread.sleep(4_000); key("KEYCODE_HOME"); Thread.sleep(5_000); shot("tv-home.png")
+        run("shell", "dumpsys activity activities | grep -E 'topResumedActivity'")
+
+        log.parentFile.mkdirs()
+        log.writeText(sb.toString().replace(Regex("[A-Za-z0-9._%+-]+@gmail\\.com"), "<account>"))
+    }
+}
+/** From the PC: switch Google TV's home app back on (same as Enable in the TV's Settings). */
+tasks.register("restoreStockTv") {
+    group = "glass"
+    doLast { adb("shell", "pm enable com.google.android.apps.tv.launcherx") }
+}
+tasks.matching { it.name == "assembleDebug" }.configureEach { finalizedBy(tvAfterBuild) }
