@@ -7,3 +7,6 @@ local.properties
 hs_err_pid*.log
 tv-avatar.png
 *.tgz
+release-signing/
+*.jks
+*.keystore

@@ -22,12 +22,37 @@ A minimal, liquid-glass home screen for Google TV, in the Vonu "Scute Geometry" 
 <sub>Screenshots from a TCL Google TV. The account picture, location and video details are blurred.
 Wallpaper: photo by MichaelMaggs, CC BY-SA 3.0, via Wikimedia Commons.</sub>
 
+## Install with a prompt (no Android Studio needed)
+
+If you use **Claude Code** (or another AI coding assistant), just say:
+
+> Install Vonu Glass Launcher on my TV: https://github.com/ElfIncredible/Vonu-Glass-Launcher
+
+It reads [CLAUDE.md](CLAUDE.md), tells you what to press on the TV, and runs the installer for you. In a clone of this
+repo you can also type `/install-on-tv`.
+
+## Install it yourself
+
+1. **On the TV:** Settings → System → About → press OK on **Android TV OS build** 7 times. Then Settings → System →
+   Developer options → turn on **Wireless debugging** and open it. Note the **IP address & Port**, then choose
+   **Pair device with pairing code** and note that code and its IP address & Port.
+2. **On your computer** (same Wi-Fi), download the installer for your system from the [install](install) folder and run it:
+
+   - **Windows** (PowerShell): `powershell -ExecutionPolicy Bypass -File install.ps1 -Tv IP:PORT -Pair PAIR_IP:PAIR_PORT -Code CODE`
+   - **Mac or Linux** (Terminal): `bash install.sh --tv IP:PORT --pair PAIR_IP:PAIR_PORT --code CODE`
+
+   Add `-ReplaceStockHome` / `--replace-stock-home` to make Home always open Vonu. The installer gets Google's adb
+   tool if needed, downloads the latest signed release, checks its checksum, installs it and sets it up.
+3. **Once, on the TV:** Settings → System → Accessibility → **Vonu Glass Launcher Home button** → Off, then On.
+
+To remove it: run the installer with `-Uninstall` / `--uninstall`.
+
 ## Build
 
 Open this folder in Android Studio (JDK 17+) and build with **Build → Assemble Project**, or run
 `./gradlew assembleDebug`. CI builds debug and release on every push and pull request.
 
-## Install on a Google TV
+## Install a development build on a Google TV
 
 1. On the TV: Settings → System → About, press OK on "Android TV OS build" 7 times. Then Settings → System →
    Developer options: turn on USB debugging and Wireless debugging.

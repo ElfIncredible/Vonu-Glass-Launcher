@@ -52,6 +52,7 @@ accessibility service off.
 - The launcher only talks to the hosts listed in `data/Net.kt`, over HTTPS. Adding a host needs a reason in the PR.
 - What apps play and their screen pictures stay on the TV, in the app's private storage. Never send them anywhere.
 - Report security problems privately: see [SECURITY.md](SECURITY.md).
+- Maintainers: publishing a release is described in [RELEASING.md](RELEASING.md).
 
 ## Code of conduct
 

@@ -15,12 +15,27 @@ android {
         applicationId = "com.glass.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1.0"
+    }
+
+    // Release signing comes from environment variables (set by the Release workflow from GitHub secrets).
+    // Without them, release builds are unsigned and only debug builds can be installed.
+    val releaseKeystore = System.getenv("VONU_KEYSTORE_FILE")
+    signingConfigs {
+        create("release") {
+            if (releaseKeystore != null) {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("VONU_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("VONU_KEY_ALIAS")
+                keyPassword = System.getenv("VONU_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
+            if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release")
             // Shrinks and obfuscates the release build. Sign it with your own key (see CONTRIBUTING.md).
             isMinifyEnabled = true
             isShrinkResources = true
