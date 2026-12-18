@@ -1,0 +1,8 @@
+# Every change needs a review from the maintainer before it can be merged into main.
+*                     @ElfIncredible
+
+# Security-sensitive parts: network access, permissions, installers and release signing.
+/app/src/main/AndroidManifest.xml               @ElfIncredible
+/app/src/main/java/com/glass/launcher/data/Net.kt @ElfIncredible
+/install/                                       @ElfIncredible
+/.github/                                       @ElfIncredible

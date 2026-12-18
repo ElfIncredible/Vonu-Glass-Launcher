@@ -31,6 +31,13 @@ vonu.disableStockHome=true
 Use **Build → Assemble Project** rather than Run with this on: Run force-stops the app, and Android then turns its
 accessibility service off.
 
+## How changes get in
+
+`main` is protected: nobody pushes to it directly, and it cannot be deleted or rewritten. Every change goes through a
+pull request from your fork, must pass the **build** check, and needs a review from the maintainer
+([CODEOWNERS](.github/CODEOWNERS)) before it is merged. Release tags (`v*`) can only be created by the maintainer
+and the release workflow.
+
 ## Making a change
 
 1. Fork the repo and create a branch from `main` (`fix/preview-crash`, `feature/clock-styles`).
