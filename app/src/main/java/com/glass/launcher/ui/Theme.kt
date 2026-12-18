@@ -10,7 +10,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -34,6 +38,9 @@ val LocalU = staticCompositionLocalOf { 0.5f }
 val LocalScreen = staticCompositionLocalOf { Size(1920f, 1080f) }
 val LocalWall = staticCompositionLocalOf { Walls[0] }
 val LocalAccent = staticCompositionLocalOf { Color(0xFF9AA8FF) }
+
+/** The online photo in use, or null for a built-in wallpaper. */
+val LocalPhoto = staticCompositionLocalOf<ImageBitmap?> { null }
 
 @Composable
 fun d(v: Number): Dp = (v.toFloat() * LocalU.current).dp
@@ -114,7 +121,29 @@ private fun ridge(points: FloatArray, sx: Float, sy: Float, full: Size) = Path()
 }
 
 /** Paints the wallpaper for a screen of size [full]. Glass panes repaint it blurred behind themselves. */
-fun DrawScope.drawWall(w: Wall, full: Size) {
+/**
+ * Paints the wallpaper for a screen of size [full]: the online [photo] when there is one, cropped to fill
+ * and darkened so the glass and text stay readable; otherwise the built-in [w]. Glass panes repaint it
+ * blurred behind themselves.
+ */
+fun DrawScope.drawWall(w: Wall, full: Size, photo: ImageBitmap? = null) {
+    if (photo != null) {
+        val scale = maxOf(full.width / photo.width, full.height / photo.height)
+        val srcW = (full.width / scale).toInt().coerceAtMost(photo.width)
+        val srcH = (full.height / scale).toInt().coerceAtMost(photo.height)
+        drawImage(
+            photo,
+            srcOffset = IntOffset((photo.width - srcW) / 2, (photo.height - srcH) / 2),
+            srcSize = IntSize(srcW, srcH),
+            dstSize = IntSize(full.width.toInt(), full.height.toInt()),
+            filterQuality = FilterQuality.Medium,
+        )
+        drawRect(Color(0x4D050610), size = full)
+        drawRect(Brush.verticalGradient(
+            0f to Color(0x8C050610), 0.32f to Color(0x1A050610), 0.55f to Color(0x1A050610), 1f to Color(0xB3050610),
+            endY = full.height), size = full)
+        return
+    }
     val sx = full.width / 1920f
     val sy = full.height / 1080f
     drawRect(Brush.verticalGradient(0f to w.top, 0.52f to w.mid, 0.76f to w.low, 1f to w.bottom, endY = full.height), size = full)

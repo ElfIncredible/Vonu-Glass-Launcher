@@ -162,7 +162,7 @@ private fun ClockBlock(modifier: Modifier) {
             delay(60_000 - t % 60_000 + 200)
         }
     }
-    val weather by produceState<String?>(null) {
+    val weather by produceState<com.glass.launcher.data.WeatherInfo?>(null) {
         while (true) {
             value = withContext(Dispatchers.IO) { Weather.current() } ?: value
             delay(if (value == null) 60_000L else 30 * 60_000L)
@@ -175,14 +175,19 @@ private fun ClockBlock(modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(d(10))) {
         Txt(time, 128, weight = FontWeight.Light, tracking = -4, lineHeight = 1.05f)
         Txt(date, 30, color = InkSoft)
-        weather?.let {
+        weather?.let { w ->
             Row(
                 Modifier.padding(top = d(4)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(d(10)),
             ) {
                 Icon(Glyph.Cloud, 30, InkSoft, 1.6f)
-                Txt(it, 24, color = InkSoft)
+                Txt(w.text, 24, color = InkSoft)
+                w.place?.let { place ->
+                    Box(Modifier.width(d(14)))
+                    Icon(Glyph.Pin, 26, InkSoft, 1.6f)
+                    Txt(place, 24, color = InkSoft, maxLines = 1)
+                }
             }
         }
     }

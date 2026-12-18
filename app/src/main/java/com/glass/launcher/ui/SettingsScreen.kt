@@ -110,9 +110,13 @@ fun SettingsScreen(prefs: Prefs, tick: Int, onBack: () -> Unit, onRestore: () ->
                     trailing = { Toggle(prefs.colorsFromWallpaper) }) { prefs.setColors(!prefs.colorsFromWallpaper) }
                 Row1("Preview above the selected app", "Shows what you last watched, or what plays next",
                     trailing = { Toggle(prefs.showPreview) }) { prefs.setPreview(!prefs.showPreview) }
+                Row1("Screen previews", "Keeps a small picture of each app's last screen, on this TV only. Off deletes them.",
+                    trailing = { Toggle(prefs.screenPreviews) }) { prefs.changeScreenPreviews(!prefs.screenPreviews) }
                 Row1("Recent apps on home", "Most recently used first. Press OK to change.",
                     trailing = { Txt("${prefs.recentCount}", 26, weight = FontWeight.Medium) }) { prefs.cycleRecentCount() }
-                Row1("Wallpaper", Walls[prefs.wallpaperIndex % Walls.size].name + ". Press OK for the next one.",
+                Row1("Wallpaper",
+                    if (prefs.onlineWallpapers) "Photos from Wikimedia Commons, a new one every 20 minutes. Press OK for the built-in ones."
+                    else Walls[prefs.wallpaperIndex % Walls.size].name + ". Press OK for the next one.",
                     trailing = { Icon(Glyph.Chevron, 28, weight = 2f) }) { prefs.nextWallpaper(Walls.size) }
                 Row1(
                     "App access",

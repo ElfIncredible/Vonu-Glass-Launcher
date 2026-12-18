@@ -75,9 +75,7 @@ object WatchNext {
         if (remaining > 60_000) parts += formatLeft(remaining)
 
         val progress = if (duration > 0 && position > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else null
-        val intent = c.str("intent_uri")?.let {
-            try { Intent.parseUri(it, Intent.URI_INTENT_SCHEME) } catch (_: Exception) { null }
-        }
+        val intent = c.str("intent_uri")?.let { safeIntent(it, pkg) }
         return Preview(
             title = title,
             meta = parts.joinToString(", "),
@@ -88,6 +86,26 @@ object WatchNext {
         )
     }
 
+    /**
+     * An app's "play this" link, made safe to launch: it may only open the app that published it,
+     * cannot carry a selector or URI permission grants, and must be a plain activity start.
+     */
+    private fun safeIntent(uri: String, pkg: String): Intent? = try {
+        val i = Intent.parseUri(uri, Intent.URI_INTENT_SCHEME)
+        val target = i.component?.packageName ?: i.`package`
+        if (target != null && target != pkg) null
+        else {
+            i.selector = null
+            i.setPackage(pkg)
+            i.removeFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+            )
+            i.clipData = null
+            i
+        }
+    } catch (_: Exception) { null }
+
     private fun formatLeft(ms: Long): String {
         val min = (ms / 60_000).toInt()
         return if (min >= 60) "${min / 60} h ${min % 60} min left" else "$min min left"
@@ -95,13 +113,26 @@ object WatchNext {
 
     /** Loads poster art at a small size; call off the main thread. */
     fun loadArt(context: Context, uri: String): ImageBitmap? = try {
+        // Artwork comes from other apps, so: our own files only from our own folder, web images only over
+        // HTTPS and at most 4 MB, and content:// links through the system's normal permission checks.
         val open: () -> InputStream? = {
-            if (uri.startsWith("/")) java.io.File(uri).inputStream()
-            else if (uri.startsWith("http")) {
-                (URL(uri).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 4000; readTimeout = 6000
-                }.inputStream
-            } else context.contentResolver.openInputStream(Uri.parse(uri))
+            when {
+                uri.startsWith("/") -> {
+                    val f = java.io.File(uri).canonicalFile
+                    if (f.path.startsWith(context.filesDir.canonicalPath)) f.inputStream() else null
+                }
+                uri.startsWith("https://") -> {
+                    val conn = (URL(uri).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 4000; readTimeout = 6000; instanceFollowRedirects = false
+                        setRequestProperty("User-Agent", Net.USER_AGENT)
+                    }
+                    if (conn.responseCode !in 200..299 || conn.contentLengthLong > 4L * 1024 * 1024) { conn.disconnect(); null }
+                    else conn.inputStream
+                }
+                uri.startsWith("content://") || uri.startsWith("android.resource://") ->
+                    context.contentResolver.openInputStream(Uri.parse(uri))
+                else -> null
+            }
         }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         open()?.use { BitmapFactory.decodeStream(it, null, bounds) }

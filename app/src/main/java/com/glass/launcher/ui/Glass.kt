@@ -41,6 +41,7 @@ fun Glass(
 ) {
     val wall = LocalWall.current
     val screen = LocalScreen.current
+    val photo = LocalPhoto.current
     var origin by remember { mutableStateOf(Offset.Zero) }
     val blurRadius = d(34)
     val edge = d(1.5f)
@@ -55,7 +56,7 @@ fun Glass(
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             Canvas(Modifier.matchParentSize().blur(blurRadius, BlurredEdgeTreatment(shape))) {
-                translate(-origin.x, -origin.y) { drawWall(wall, screen) }
+                translate(-origin.x, -origin.y) { drawWall(wall, screen, photo) }
             }
         }
         Box(

@@ -13,6 +13,11 @@ object ScreenArt {
     private fun file(context: Context, pkg: String) =
         File(File(context.filesDir, "art").apply { mkdirs() }, "$pkg-screen.jpg")
 
+    /** Deletes every saved screen picture (when screen previews are turned off). */
+    fun clear(context: Context) {
+        File(context.filesDir, "art").listFiles()?.filter { it.name.endsWith("-screen.jpg") }?.forEach { it.delete() }
+    }
+
     fun path(context: Context, pkg: String): String? = file(context, pkg).takeIf { it.exists() }?.absolutePath
 
     fun save(context: Context, pkg: String, full: Bitmap) {

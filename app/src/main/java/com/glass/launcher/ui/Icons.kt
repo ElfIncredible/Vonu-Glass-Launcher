@@ -16,7 +16,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import kotlin.math.cos
 import kotlin.math.sin
 
-enum class Glyph { Search, Wifi, Gear, Person, Grid, Cloud, Chevron, Back }
+enum class Glyph { Search, Wifi, Gear, Person, Grid, Cloud, Chevron, Back, Pin }
 
 /** Line icons drawn on a 24-unit grid, in one stroke weight. */
 @Composable
@@ -62,6 +62,17 @@ fun Icon(glyph: Glyph, size: Number, color: Color = Ink, weight: Float = 1.8f) {
             }
             Glyph.Chevron -> { line(9f, 5f, 16f, 12f); line(16f, 12f, 9f, 19f) }
             Glyph.Back -> { line(15f, 5f, 8f, 12f); line(8f, 12f, 15f, 19f) }
+            Glyph.Pin -> {
+                val pin = Path().apply {
+                    moveTo(12f * k, 21f * k)
+                    cubicTo(7f * k, 15.5f * k, 5f * k, 12.5f * k, 5f * k, 9.5f * k)
+                    cubicTo(5f * k, 5.5f * k, 8.2f * k, 3f * k, 12f * k, 3f * k)
+                    cubicTo(15.8f * k, 3f * k, 19f * k, 5.5f * k, 19f * k, 9.5f * k)
+                    cubicTo(19f * k, 12.5f * k, 17f * k, 15.5f * k, 12f * k, 21f * k); close()
+                }
+                drawPath(pin, color, style = st)
+                ring(12f, 9.5f, 2.5f)
+            }
         }
     }
 }

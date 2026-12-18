@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest an idea for the launcher
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Describe the feature and how you would use it with a remote.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it useful?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Anything you tried instead?

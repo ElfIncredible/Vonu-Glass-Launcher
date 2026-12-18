@@ -21,7 +21,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Shrinks and obfuscates the release build. Sign it with your own key (see CONTRIBUTING.md).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
     compileOptions {
@@ -49,6 +52,17 @@ val sdkDir: String = run {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { props.load(it) }
     props.getProperty("sdk.dir") ?: System.getenv("ANDROID_HOME") ?: ""
 }
+val localProps = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun flag(name: String): Boolean =
+    (findProperty(name)?.toString() ?: localProps.getProperty(name))?.trim()?.equals("true", ignoreCase = true) == true
+
+/** Install and set up on a connected TV after each debug build. Off unless you opt in. */
+val tvSetupEnabled = flag("vonu.tvSetup")
+/** Also switch off the Google TV home app so Home always opens Vonu. Off unless you opt in. */
+val disableStockHome = flag("vonu.disableStockHome")
+
 val adbPath: String = File(sdkDir, "platform-tools/adb" +
     if (System.getProperty("os.name").startsWith("Windows")) ".exe" else "").absolutePath
 
@@ -137,9 +151,10 @@ val tvAfterBuild = tasks.register("tvAfterBuild") {
         // Home button service: keep any other enabled services that are still installed, add ours.
         val installed = run("shell", "pm list packages").lines().map { it.removePrefix("package:").trim() }.toSet()
         val cur = run("shell", "settings get secure enabled_accessibility_services").lines().lastOrNull()?.trim() ?: ""
-        val tcl = "com.tcl.tv/com.tcl.tv.service.TvAccessibilityService"   // factory TCL service: always keep
-        val kept = (cur.split(':').map { it.trim() } + tcl)
-            .filter { it.isNotEmpty() && it != "null" && it != svc && !it.startsWith("com.gathin.") }
+        // Keep every other service that is enabled and still installed (for example the TV maker's own).
+        val factory = listOf("com.tcl.tv/com.tcl.tv.service.TvAccessibilityService")  // TV makers' own services
+        val kept = (cur.split(':').map { it.trim() } + factory)
+            .filter { it.isNotEmpty() && it != "null" && it != svc && it.substringBefore('/') in installed }
             .distinct()
         // Apps installed outside the Play Store need "restricted settings" allowed before their service may run.
         run("shell", "appops", "set", pkg, "ACCESS_RESTRICTED_SETTINGS", "allow")
@@ -148,8 +163,8 @@ val tvAfterBuild = tasks.register("tvAfterBuild") {
         Thread.sleep(1_500)
         run("shell", "settings", "put", "secure", "accessibility_enabled", "1")
         run("shell", "cmd role add-role-holder android.app.role.HOME $pkg")
-        // Google TV's home app stays switched off until "Restore stock launcher" in Vonu (then Enable in Settings).
-        run("shell", "pm disable-user --user 0 com.google.android.apps.tv.launcherx")
+        // Opt-in: Google TV's home app stays switched off until "Restore stock launcher" in Vonu (then Enable).
+        if (disableStockHome) run("shell", "pm disable-user --user 0 com.google.android.apps.tv.launcherx")
         run("shell", "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
 
         // Signed-in Google account and its picture, for the profile button.
@@ -172,6 +187,20 @@ val tvAfterBuild = tasks.register("tvAfterBuild") {
         Thread.sleep(4_000); key("KEYCODE_HOME"); Thread.sleep(5_000); shot("tv-home.png")
         run("shell", "dumpsys activity activities | grep -E 'topResumedActivity'")
 
+        // Opt-in (vonu.readmeShots=true): screenshots of each screen for the README, saved to build/readme-*.png.
+        if (flag("vonu.readmeShots")) {
+            run("shell", "am", "start", "-n", "$pkg/.MainActivity", "--es", "vonu_screen", "home")
+            Thread.sleep(25_000)                                   // time for the online wallpaper to arrive
+            shot("readme-home.png")
+            key("KEYCODE_DPAD_RIGHT"); Thread.sleep(3_000); shot("readme-preview.png")
+            key("KEYCODE_DPAD_LEFT")
+            run("shell", "am", "start", "-n", "$pkg/.MainActivity", "--es", "vonu_screen", "apps")
+            Thread.sleep(4_000); shot("readme-apps.png")
+            run("shell", "am", "start", "-n", "$pkg/.MainActivity", "--es", "vonu_screen", "settings")
+            Thread.sleep(4_000); shot("readme-settings.png")
+            run("shell", "am", "start", "-n", "$pkg/.MainActivity", "--es", "vonu_screen", "home")
+        }
+
         log.parentFile.mkdirs()
         log.writeText(sb.toString().replace(Regex("[A-Za-z0-9._%+-]+@gmail\\.com"), "<account>"))
     }
@@ -181,4 +210,6 @@ tasks.register("restoreStockTv") {
     group = "glass"
     doLast { adb("shell", "pm enable com.google.android.apps.tv.launcherx") }
 }
-tasks.matching { it.name == "assembleDebug" }.configureEach { finalizedBy(tvAfterBuild) }
+if (tvSetupEnabled) {
+    tasks.matching { it.name == "assembleDebug" }.configureEach { finalizedBy(tvAfterBuild) }
+}

@@ -1,39 +1,47 @@
 package com.glass.launcher.data
 
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlin.math.roundToInt
 
-/** Current weather from Open-Meteo (no key needed), located by the TV's public IP. */
+data class WeatherInfo(val text: String, val place: String?)
+
+/** Current weather from Open-Meteo (no key needed), placed by the TV's approximate location. */
 object Weather {
     private const val NAIROBI_LAT = -1.2864
     private const val NAIROBI_LON = 36.8172
 
-    /** Returns text like "17°, partly cloudy", or null when offline. Call off the main thread. */
-    fun current(): String? = try {
-        var lat = NAIROBI_LAT
-        var lon = NAIROBI_LON
-        try {
-            val loc = JSONObject(get("https://ipapi.co/json/"))
-            if (loc.has("latitude") && loc.has("longitude")) {
-                lat = loc.getDouble("latitude"); lon = loc.getDouble("longitude")
-            }
-        } catch (_: Exception) { }
+    private data class Place(val lat: Double, val lon: Double, val city: String?)
+
+    @Volatile private var place: Place? = null
+    @Volatile private var placeTime = 0L
+
+    /** Approximate place from the public IP, cached for 6 hours. */
+    private fun place(): Place {
+        val cached = place
+        if (cached != null && System.currentTimeMillis() - placeTime < 6 * 3600_000L) return cached
+        val found = try {
+            val loc = JSONObject(Net.getText("https://ipapi.co/json/", 64 * 1024))
+            val lat = loc.optDouble("latitude", Double.NaN)
+            val lon = loc.optDouble("longitude", Double.NaN)
+            val city = loc.optString("city", "").trim().take(40).takeIf { it.isNotEmpty() && it.all { c -> c.isLetter() || c in " -'." } }
+            if (lat in -90.0..90.0 && lon in -180.0..180.0) Place(lat, lon, city) else null
+        } catch (_: Exception) { null }
+        val result = found ?: cached ?: Place(NAIROBI_LAT, NAIROBI_LON, null)
+        if (found != null) { place = found; placeTime = System.currentTimeMillis() }
+        return result
+    }
+
+    /** Returns e.g. "17°, partly cloudy" and "Nairobi", or null when offline. Call off the main thread. */
+    fun current(): WeatherInfo? = try {
+        val p = place()
+        val lat = "%.3f".format(java.util.Locale.US, p.lat)
+        val lon = "%.3f".format(java.util.Locale.US, p.lon)
         val json = JSONObject(
-            get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code")
+            Net.getText("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code", 64 * 1024)
         ).getJSONObject("current")
         val temp = json.getDouble("temperature_2m").roundToInt()
-        "$temp°, ${describe(json.getInt("weather_code"))}"
+        WeatherInfo("$temp°, ${describe(json.getInt("weather_code"))}", p.city)
     } catch (_: Exception) { null }
-
-    private fun get(url: String): String {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 5000
-        conn.readTimeout = 5000
-        conn.setRequestProperty("User-Agent", "GlassLauncher/1.0")
-        return conn.inputStream.bufferedReader().use { it.readText() }
-    }
 
     private fun describe(code: Int): String = when (code) {
         0 -> "clear"

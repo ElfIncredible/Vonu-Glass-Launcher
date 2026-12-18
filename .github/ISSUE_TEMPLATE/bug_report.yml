@@ -1,0 +1,36 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: TV or box
+      placeholder: e.g. TCL C645 Google TV, Chromecast with Google TV
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android TV version
+      placeholder: Settings > System > About > Android TV OS version
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Press Home
+        2. Move to the YouTube tile
+        3. ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshot or logs
+      description: A photo of the TV helps. Remove any personal details first.

@@ -49,6 +49,12 @@ class MainActivity : ComponentActivity() {
     private lateinit var prefs: Prefs
     private var tick by mutableIntStateOf(0)
     private var homeRequests by mutableIntStateOf(0)
+    /** Debug builds only: `--es vonu_screen apps|settings` opens that screen (used for README screenshots). */
+    private var requestedScreen by mutableStateOf<String?>(null)
+
+    private fun readDebugScreen(intent: Intent?) {
+        if (isDebuggable()) intent?.getStringExtra("vonu_screen")?.let { requestedScreen = it + ":" + System.nanoTime() }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,6 +63,7 @@ class MainActivity : ComponentActivity() {
             try { requestPermissions(arrayOf(WatchNext.READ_EPG), 7) } catch (_: Exception) { }
         }
         setContent { Root() }
+        readDebugScreen(intent)
         forwardIfRestored(intent)
     }
 
@@ -81,6 +88,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun isDebuggable() = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
     override fun onResume() {
         super.onResume()
         com.glass.launcher.data.SystemSetup.ensureHomeService(this)
@@ -90,6 +99,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (!forwardIfRestored(intent)) homeRequests++
+        readDebugScreen(intent)
     }
 
     @Deprecated("Deprecated in Java")
@@ -131,7 +141,25 @@ class MainActivity : ComponentActivity() {
             val screenPx = with(density) { Size(maxWidth.toPx(), maxHeight.toPx()) }
             val u = maxWidth.value / 1920f
             val wall = Walls[prefs.wallpaperIndex % Walls.size]
-            val accent = if (prefs.colorsFromWallpaper) wall.accent else Color(0xFFE6E9FF)
+            var photo by remember { mutableStateOf<com.glass.launcher.data.WallPhoto?>(null) }
+            val shownPhoto = if (prefs.onlineWallpapers) photo else null
+            val accent = when {
+                !prefs.colorsFromWallpaper -> Color(0xFFE6E9FF)
+                shownPhoto != null -> shownPhoto.accent
+                else -> wall.accent
+            }
+
+            // A random online photo at start, then a new one every 20 minutes. Built-in wallpaper if offline.
+            LaunchedEffect(prefs.onlineWallpapers) {
+                while (prefs.onlineWallpapers) {
+                    val next = withContext(Dispatchers.IO) {
+                        com.glass.launcher.data.OnlineWallpapers.random(this@MainActivity,
+                            avoid = com.glass.launcher.data.OnlineWallpapers.lastUrl)
+                    }
+                    if (next != null) photo = next
+                    delay(if (next != null) 20 * 60_000L else 5 * 60_000L)
+                }
+            }
 
             var screen by remember { mutableStateOf(Screen.Home) }
             var all by remember { mutableStateOf(emptyList<TvApp>()) }
@@ -140,6 +168,13 @@ class MainActivity : ComponentActivity() {
             val firstTile = remember { FocusRequester() }
 
             LaunchedEffect(homeRequests) { screen = Screen.Home }
+            LaunchedEffect(requestedScreen) {
+                when (requestedScreen?.substringBefore(':')) {
+                    "apps" -> screen = Screen.Apps
+                    "settings" -> screen = Screen.Settings
+                    "home" -> screen = Screen.Home
+                }
+            }
 
             LaunchedEffect(tick, prefs.recentCount) {
                 val (a, r) = withContext(Dispatchers.IO) {
@@ -152,7 +187,7 @@ class MainActivity : ComponentActivity() {
                     r.associate { app ->
                         // Details the app reported, else the last screen it showed; that screen also fills in missing art.
                         var p = WatchNext.forPackage(this@MainActivity, app.packageName)
-                        val screen = com.glass.launcher.data.ScreenArt.path(this@MainActivity, app.packageName)
+                        val screen = if (prefs.screenPreviews) com.glass.launcher.data.ScreenArt.path(this@MainActivity, app.packageName) else null
                         if (p == null && screen != null) {
                             p = Preview(title = app.label, meta = "", progress = null, action = "Open", intent = null, artUri = screen)
                         } else if (p != null && p.artUri == null && screen != null) {
@@ -161,7 +196,7 @@ class MainActivity : ComponentActivity() {
                         app.packageName to p?.also { q ->
                             q.artUri?.let { uri -> q.art = WatchNext.loadArt(this@MainActivity, uri) }
                         }
-                    }.also { com.glass.launcher.data.Diagnostics.write(this@MainActivity) }
+                    }.also { if (isDebuggable()) com.glass.launcher.data.Diagnostics.write(this@MainActivity) }
                 }
             }
 
@@ -177,8 +212,10 @@ class MainActivity : ComponentActivity() {
                 LocalScreen provides screenPx,
                 LocalWall provides wall,
                 LocalAccent provides accent,
+                com.glass.launcher.ui.LocalPhoto provides shownPhoto?.image,
             ) {
-                Canvas(Modifier.fillMaxSize()) { drawWall(wall, size) }
+                Canvas(Modifier.fillMaxSize()) { drawWall(wall, size, shownPhoto?.image) }
+                shownPhoto?.let { com.glass.launcher.ui.PhotoCredit(it.credit) }
                 when (screen) {
                     Screen.Home -> {
                         BackHandler { /* Already home: nothing behind the launcher. */ }

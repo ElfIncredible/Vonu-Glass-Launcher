@@ -25,7 +25,7 @@ class HomeOverrideService : AccessibilityService() {
             val p = lastPkg
             if (p != null && p != packageName && p !in Apps.STOCK_LAUNCHERS && isUserApp(p)) {
                 Thread { SessionDump.snapshot(applicationContext, force = true) }.start()
-                captureScreen(p)
+                if (com.glass.launcher.data.Prefs.screenPreviewsEnabled(this@HomeOverrideService)) captureScreen(p)
             }
             handler.postDelayed(this, 8_000)
         }

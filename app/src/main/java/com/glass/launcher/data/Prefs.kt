@@ -21,6 +21,17 @@ class Prefs(private val context: Context) {
         private set
     var recentCount by mutableIntStateOf(sp.getInt(KEY_RECENTS, 3))
         private set
+    /** Random photos from Wikimedia Commons; off means one of the built-in wallpapers. */
+    var onlineWallpapers by mutableStateOf(sp.getBoolean(KEY_ONLINE, true))
+        private set
+    /** Keep a small picture of each app's last screen for its preview. */
+    var screenPreviews by mutableStateOf(sp.getBoolean(KEY_SCREENS, true))
+        private set
+
+    fun changeScreenPreviews(v: Boolean) {
+        screenPreviews = v; sp.edit().putBoolean(KEY_SCREENS, v).apply()
+        if (!v) ScreenArt.clear(context)
+    }
 
     fun setOverride(v: Boolean) { overrideHome = v; sp.edit().putBoolean(KEY_OVERRIDE, v).apply() }
     fun setColors(v: Boolean) { colorsFromWallpaper = v; sp.edit().putBoolean(KEY_COLORS, v).apply() }
@@ -30,9 +41,14 @@ class Prefs(private val context: Context) {
         recentCount = if (recentCount >= 4) 3 else recentCount + 1
         sp.edit().putInt(KEY_RECENTS, recentCount).apply()
     }
+    /** Online photos, then each built-in wallpaper in turn, then back to online photos. */
     fun nextWallpaper(count: Int) {
-        wallpaperIndex = (wallpaperIndex + 1) % count
-        sp.edit().putInt(KEY_WALL, wallpaperIndex).apply()
+        when {
+            onlineWallpapers -> { onlineWallpapers = false; wallpaperIndex = 0 }
+            wallpaperIndex + 1 >= count -> { onlineWallpapers = true; wallpaperIndex = 0 }
+            else -> wallpaperIndex += 1
+        }
+        sp.edit().putInt(KEY_WALL, wallpaperIndex).putBoolean(KEY_ONLINE, onlineWallpapers).apply()
     }
 
     companion object {
@@ -42,6 +58,11 @@ class Prefs(private val context: Context) {
         private const val KEY_PREVIEW = "show_preview"
         private const val KEY_WALL = "wallpaper"
         private const val KEY_RECENTS = "recent_count"
+        private const val KEY_ONLINE = "online_wallpapers"
+        private const val KEY_SCREENS = "screen_previews"
+
+        fun screenPreviewsEnabled(context: Context): Boolean =
+            context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_SCREENS, true)
 
         /** Read directly by the Home button service, which has no Compose state. */
         fun overrideEnabled(context: Context): Boolean =
