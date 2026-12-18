@@ -1,34 +1,51 @@
 # Vonu Glass Launcher
 
-A minimal, liquid-glass home screen for Google TV, in the Vonu "Scute Geometry" identity.
+[![Build](https://github.com/ElfIncredible/Vonu-Glass-Launcher/actions/workflows/android.yml/badge.svg)](https://github.com/ElfIncredible/Vonu-Glass-Launcher/actions/workflows/android.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-- **Home:** the time, date and local weather; a glass dock with your three most recently used apps (or four) and All apps.
-- **Preview:** moving onto an app opens a glass popup above it with what it last played: the title, artwork and progress the app reports through its media session, or else the last screen it showed.
-- **Theme:** dark dusk wallpapers; the glass and highlights take their tint from the wallpaper.
+A minimal, liquid-glass home screen for Google TV, in the Vonu "Scute Geometry" identity. No ads, no recommendation rows.
+
+![Home screen](docs/screenshots/home.jpg)
+
+- **Home:** the time, date, weather and your city; a glass dock with the three apps you used last (or four) and All apps.
+- **Preview:** moving onto an app opens a glass popup above it with what it last played: title, artwork and progress
+  as the app reports them, or else the last screen it showed.
+- **Wallpapers:** random featured photos from Wikimedia Commons, a new one every 20 minutes, each credited in small
+  type in the corner. The glass and highlights take their tint from the photo. Four built-in wallpapers for offline use.
 - **Profile:** the signed-in Google account and its picture in the top bar.
-- **No ads, no recommendation rows.**
+- **Your undo:** Settings → Restore stock launcher brings back the Google TV home screen.
+
+| Preview of what an app last played | All apps | Settings |
+| --- | --- | --- |
+| ![Preview](docs/screenshots/preview.jpg) | ![All apps](docs/screenshots/apps.jpg) | ![Settings](docs/screenshots/settings.jpg) |
+
+<sub>Screenshots from a TCL Google TV. The account picture, location and video details are blurred.
+Wallpaper: photo by MichaelMaggs, CC BY-SA 3.0, via Wikimedia Commons.</sub>
 
 ## Build
 
-Open this folder in Android Studio. Build with **Build → Assemble Project** (not Run): after every debug build, the
-`tvAfterBuild` Gradle task installs the app on the connected TV *without force-stopping it* and sets it up.
-Android Studio's Run force-stops the app, and Android then switches off its accessibility service.
+Open this folder in Android Studio (JDK 17+) and build with **Build → Assemble Project**, or run
+`./gradlew assembleDebug`. CI builds debug and release on every push and pull request.
 
-## First setup on a Google TV
+## Install on a Google TV
 
 1. On the TV: Settings → System → About, press OK on "Android TV OS build" 7 times. Then Settings → System →
    Developer options: turn on USB debugging and Wireless debugging.
 2. Pair once: Android Studio → device menu → **Pair Devices Using Wi-Fi** → Pair using pairing code.
-3. Build → Assemble Project. The setup task then:
-   - installs the app and allows usage access, media-session access, `DUMP` and `WRITE_SECURE_SETTINGS`;
-   - makes Vonu the default home app and **disables the Google TV home app** (`launcherx`), so Home always opens Vonu;
-   - turns on the Home button helper (an accessibility service), keeping the TV maker's own service on;
-   - saves the signed-in Google account name for the profile button. Put the account picture in
-     `tv-avatar.png` (not committed) to have it copied to the TV.
-4. Android 13+ only starts accessibility services of apps installed from a computer once the person turns
-   them on: Settings → Accessibility → **Vonu Glass Launcher Home button** → Off, then On (if it says the setting is
-   restricted: Settings → Apps → Vonu Glass Launcher → ⋮ → Allow restricted settings). This service catches what
-   apps are playing and keeps the per-app screen previews.
+3. Opt in to the setup task in `local.properties` (never committed):
+
+   ```properties
+   vonu.tvSetup=true              # install and set up after every debug build
+   vonu.disableStockHome=true     # optional: switch off the Google TV home app so Home always opens Vonu
+   ```
+
+4. Build → Assemble Project (not Run: Run force-stops the app, and Android then turns its accessibility service off).
+   The setup task installs the app; allows usage access, media-session access, `DUMP` and `WRITE_SECURE_SETTINGS`;
+   makes Vonu the default home app; and turns on its Home button helper. Put the account picture in `tv-avatar.png`
+   (not committed) to have it copied to the TV.
+5. Android 13+ only starts accessibility services of apps installed from a computer once you turn them on:
+   Settings → Accessibility → **Vonu Glass Launcher Home button** → Off, then On (if it says the setting is restricted:
+   Settings → Apps → Vonu Glass Launcher → ⋮ → Allow restricted settings).
 
 ## Bring back the Google TV home screen
 
@@ -47,8 +64,14 @@ com.google.android.apps.tv.launcherx`).
 Netflix on Google TV reports nothing: its session has no metadata, it publishes no Watch Next rows, and its player
 exposes no text. Its popup shows the Netflix banner and when it was last opened.
 
+## Contributing
+
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Please report security problems
+privately ([SECURITY.md](SECURITY.md)).
+
 ## Notes
 
 - `setup-tv.bat IP:PORT` is an older one-shot installer kept for use without Android Studio.
 - The Onest font is under the SIL Open Font License (`licenses/OFL-Onest.txt`).
 - Package name: `com.glass.launcher`.
+- Licensed under the [MIT License](LICENSE). Wallpaper photos keep their own licences, shown with each photo.
