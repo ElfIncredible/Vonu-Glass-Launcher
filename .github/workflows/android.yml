@@ -26,7 +26,7 @@ jobs:
       - name: Build debug and release
         run: ./gradlew assembleDebug assembleRelease --stacktrace
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vonu-glass-launcher-debug
           path: app/build/outputs/apk/debug/*.apk
